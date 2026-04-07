@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>chat.app — мини-мессенджер</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap');
+
+        :root {
+            --tw-color-bg: #0f0f0f;
+            --tw-color-block: #1a1a1a;
+        }
+
+        .dark {
+            --tw-color-bg: #0f0f0f;
+            --tw-color-block: #1a1a1a;
+        }
+
+        body {
+            font-family: 'Inter', system_ui, sans-serif;
+        }
+
+        .chat-container {
+            scrollbar-width: thin;
+            scrollbar-color: #666 #1a1a1a;
+        }
+
+        .message-bubble {
+            max-width: 70%;
+            padding: 12px 16px;
+            border-radius: 20px;
+            position: relative;
+        }
+
+        .message-mine {
+            background: #007aff;
+            border-bottom-right-radius: 4px;
+            color: white;
+        }
+
+        .message-other {
+            background: #1a1a1a;
+            border-bottom-left-radius: 4px;
+        }
+
+        .modal {
+            animation: modalPop 0.3s ease forwards;
+        }
+
+        @keyframes modalPop {
+            0% {
+                transform: scale(0.95);
+                opacity: 0;
+            }
+
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #666;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+
+<body class="dark bg-[#0f0f0f] text-white h-screen overflow-hidden flex flex-col">
+    <!-- TOP BAR -->
+    <div class="h-14 bg-[#1a1a1a] border-b border-[#333] flex items-center px-4 justify-between z-50">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-blue-600 rounded-2xl flex items-center justify-center text-xl">💬</div>
+            <h1 class="text-2xl font-semibold tracking-tighter">chat.app</h1>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <!-- Переключатель темы -->
+            <button onclick="toggleTheme()"
+                class="w-9 h-9 flex items-center justify-center hover:bg-[#333] rounded-2xl transition-all">
+                <span id="theme-icon" class="text-xl">🌙</span>
+            </button>
+
+            <!-- Мой профиль -->
+            <div onclick="showProfileModal()"
+                class="flex items-center gap-2 cursor-pointer hover:bg-[#333] px-3 py-1 rounded-3xl transition-all">
+                <div id="my-avatar"
+                    class="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-500 rounded-2xl flex items-center justify-center text-sm font-medium">
+                    ТЫ</div>
+                <div>
+                    <div id="my-username" class="font-medium text-sm">testuser</div>
+                    <div class="text-xs text-gray-400">онлайн</div>
+                </div>
+            </div>
+
+            <!-- Кнопка поиска -->
+            <button onclick="showSearchModal()"
+                class="flex items-center gap-2 bg-[#333] hover:bg-[#444] px-5 py-2 rounded-3xl text-sm font-medium transition-all">
+                <span class="text-lg">🔎</span>
+                <span>Поиск пользователей</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="flex flex-1 overflow-hidden">
+
+        <!-- SIDEBAR: ЧАТЫ + ГРУППЫ -->
+        <div class="w-80 bg-[#1a1a1a] border-r border-[#333] flex flex-col">
+
+            <!-- Генерация ссылки профиля -->
+            <div class="p-4 border-b border-[#333]">
+                <button onclick="generateProfileLink()"
+                    class="w-full bg-blue-600 hover:bg-blue-500 py-3 rounded-3xl text-sm font-semibold flex items-center justify-center gap-2 transition-all">
+                    <span>🔗</span>
+                    Сгенерировать персональную ссылку
+                </button>
+                <div id="profile-link-display" class="mt-3 text-xs text-gray-400 text-center hidden">
+                    Твоя ссылка: <span id="link-text" class="font-mono text-blue-400 cursor-pointer"
+                        onclick="copyLink()"></span>
+                </div>
+            </div>
+
+            <!-- Поиск по чатам -->
+            <div class="px-4 pt-4">
+                <div class="relative">
+                    <input id="chat-search-input" onkeyup="filterChats()" type="text" placeholder="Поиск чатов..."
+                        class="w-full bg-[#252525] border border-[#444] focus:border-blue-500 rounded-3xl px-5 py-3 text-sm outline-none">
+                    <span class="absolute right-5 top-3.5 text-gray-400">⌘K</span>
+                </div>
+            </div>
+
+            <!-- Табы: Все / Личные / Группы -->
+            <div class="flex px-4 mt-4 text-sm">
+                <button onclick="setTab(0)" id="tab-0"
+                    class="tab-btn flex-1 py-2 border-b-2 border-blue-500 text-blue-400 font-medium">Все</button>
+                <button onclick="setTab(1)" id="tab-1"
+                    class="tab-btn flex-1 py-2 text-gray-400 hover:text-white">Личные</button>
+                <button onclick="setTab(2)" id="tab-2"
+                    class="tab-btn flex-1 py-2 text-gray-400 hover:text-white">Группы</button>
+            </div>
+
+            <!-- Список чатов -->
+            <div id="chats-list" class="flex-1 overflow-y-auto custom-scroll px-2 py-2 space-y-1"></div>
+
+            <!-- Кнопка новой группы -->
+            <div class="p-4 border-t border-[#333]">
+                <button onclick="createNewGroup()"
+                    class="w-full border border-dashed border-[#666] hover:border-blue-500 text-gray-400 hover:text-white py-4 rounded-3xl text-sm flex items-center justify-center gap-2 transition-all">
+                    <span class="text-2xl leading-none">+</span> Создать группу (до 20 000 участников)
+                </button>
+            </div>
+        </div>
+
+        <!-- ГЛАВНАЯ ОБЛАСТЬ ЧАТА -->
+        <div class="flex-1 flex flex-col">
+
+            <!-- Заголовок чата -->
+            <div id="chat-header"
+                class="h-14 border-b border-[#333] bg-[#1a1a1a] px-6 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div id="chat-avatar" class="w-9 h-9 rounded-2xl flex items-center justify-center text-2xl"></div>
+                    <div>
+                        <div id="chat-name" class="font-semibold"></div>
+                        <div id="chat-subtitle" class="text-xs text-gray-400"></div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-6 text-xl">
+                    <button onclick="simulateIncomingMessage()"
+                        title="Симулировать входящее сообщение (WebSocket)">📨</button>
+                    <button onclick="showChatInfo()" title="Инфо о чате">ℹ️</button>
+                </div>
+            </div>
+
+            <!-- Сообщения -->
+            <div id="messages-container"
+                class="flex-1 overflow-y-auto custom-scroll p-6 space-y-6 bg-[#0f0f0f] chat-container">
+                <!-- Заполняется JS -->
+                <div id="welcome-screen" class="flex flex-col items-center justify-center h-full text-center">
+                    <div class="text-7xl mb-6">👋</div>
+                    <h2 class="text-3xl font-semibold mb-2">Добро пожаловать в chat.app</h2>
+                    <p class="text-gray-400 max-w-xs">Выбери чат слева или найди пользователя по номеру телефона /
+                        ссылке</p>
+                </div>
+            </div>
+
+            <!-- Поле ввода сообщения -->
+            <div id="input-area" class="hidden border-t border-[#333] bg-[#1a1a1a] p-4">
+                <form onsubmit="sendMessage(event)" class="flex gap-3">
+                    <input id="message-input" type="text" placeholder="Напиши сообщение..."
+                        class="flex-1 bg-[#252525] border border-[#444] focus:border-blue-500 rounded-3xl px-6 py-4 outline-none text-sm">
+                    <button type="submit"
+                        class="w-12 h-12 bg-blue-600 hover:bg-blue-500 rounded-3xl flex items-center justify-center text-2xl transition-all">
+                        →
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- ПРАВАЯ ПАНЕЛЬ (инфо группы) -->
+        <div id="right-panel" class="w-72 bg-[#1a1a1a] border-l border-[#333] hidden flex-col">
+            <div class="p-4 border-b border-[#333] font-medium">Участники</div>
+            <div id="members-list" class="flex-1 overflow-y-auto custom-scroll p-2"></div>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА ПОИСКА ПОЛЬЗОВАТЕЛЕЙ -->
+    <div onclick="if(event.target.id === 'search-modal') hideSearchModal()" id="search-modal"
+        class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[9999]">
+        <div onclick="event.stopImmediatePropagation()"
+            class="modal w-[480px] bg-[#1a1a1a] rounded-3xl overflow-hidden">
+            <div class="px-6 py-5 border-b border-[#333] flex justify-between items-center">
+                <h3 class="text-xl font-semibold">Поиск пользователей</h3>
+                <button onclick="hideSearchModal()" class="text-3xl leading-none text-gray-400">×</button>
+            </div>
+
+            <div class="p-4">
+                <input id="search-input" onkeyup="if(event.keyCode===13) performSearch()" type="text"
+                    placeholder="Номер телефона или ID (например 79001234567)"
+                    class="w-full bg-[#252525] border border-[#444] rounded-3xl px-6 py-4 outline-none">
+            </div>
+
+            <div id="search-results" class="max-h-96 overflow-y-auto px-2 pb-4"></div>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА ПРОФИЛЯ -->
+    <div onclick="if(event.target.id === 'profile-modal') hideProfileModal()" id="profile-modal"
+        class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[9999]">
+        <div onclick="event.stopImmediatePropagation()" class="modal w-[420px] bg-[#1a1a1a] rounded-3xl p-8">
+            <div class="flex justify-center mb-6">
+                <div id="profile-avatar-big"
+                    class="w-28 h-28 rounded-3xl flex items-center justify-center text-5xl shadow-xl"></div>
+            </div>
+
+            <div id="profile-username" class="text-center text-3xl font-semibold mb-1"></div>
+            <div id="profile-id" class="text-center text-gray-400 font-mono text-sm mb-8"></div>
+
+            <div class="grid grid-cols-2 gap-4 text-sm mb-8">
+                <div class="bg-[#252525] rounded-3xl p-4 text-center">
+                    <div class="text-gray-400">Создан</div>
+                    <div id="profile-created" class="font-medium"></div>
+                </div>
+                <div class="bg-[#252525] rounded-3xl p-4 text-center">
+                    <div class="text-gray-400">Телефон</div>
+                    <div id="profile-phone" class="font-medium font-mono"></div>
+                </div>
+            </div>
+
+            <button onclick="generateProfileLinkFromProfile()"
+                class="w-full py-4 bg-blue-600 hover:bg-blue-500 rounded-3xl text-lg font-medium mb-3">
+                🔗 Сгенерировать новую ссылку-приглашение
+            </button>
+
+            <div id="current-profile-link" class="text-xs text-center text-gray-400"></div>
+
+            <button onclick="hideProfileModal()"
+                class="mt-8 w-full py-3 text-gray-400 hover:text-white">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА ИНФО ЧАТА -->
+    <div onclick="if(event.target.id === 'info-modal') hideInfoModal()" id="info-modal"
+        class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[9999]">
+        <div onclick="event.stopImmediatePropagation()" class="modal w-[420px] bg-[#1a1a1a] rounded-3xl p-6">
+            <h3 class="font-semibold mb-4 text-xl" id="info-title"></h3>
+            <div id="info-content" class="text-sm leading-relaxed"></div>
+            <button onclick="hideInfoModal()" class="mt-8 w-full py-4 bg-[#333] rounded-3xl">Закрыть</button>
+        </div>
+    </div>
+
+    <script>
+        // ================================================
+        // МОК БЭКЕНДА (localStorage + JS)
+        // ================================================
+
+        let CURRENT_USER = {
+            id: "me",
+            username: "testuser",
+            phone: "79001234567",
+            profileLink: "abc123",
+            avatar: "ТЫ",
+            createdAt: "2025-01-15"
+        }
+
+        // Фейковая база пользователей
+        let USERS_DB = [
+            { id: "u1", username: "alice_d", phone: "79005551234", profileLink: "alice42", avatar: "👩‍🚀", createdAt: "2024-11-10" },
+            { id: "u2", username: "bob_crypto", phone: "79007778899", profileLink: "bob777", avatar: "🧔", createdAt: "2025-02-01" },
+            { id: "u3", username: "maria_design", phone: "79003334455", profileLink: "maria88", avatar: "👩‍🎨", createdAt: "2024-12-05" },
+            { id: "u4", username: "max_dev", phone: "79009998877", profileLink: "maxx99", avatar: "👨‍💻", createdAt: "2025-03-20" }
+        ]
+
+        // Все чаты (private + group)
+        let CHATS = {
+            // private
+            "chat_u1": {
+                id: "chat_u1",
+                type: "private",
+                name: "alice_d",
+                avatar: "👩‍🚀",
+                participants: ["me", "u1"],
+                messages: [
+                    { id: 1, senderId: "u1", text: "Привет! Как дела?", timestamp: "11:02" },
+                    { id: 2, senderId: "me", text: "Отлично, а у тебя?", timestamp: "11:03" }
+                ],
+                lastMessage: "Отлично, а у тебя?"
+            },
+            "chat_u2": {
+                id: "chat_u2",
+                type: "private",
+                name: "bob_crypto",
+                avatar: "🧔",
+                participants: ["me", "u2"],
+                messages: [
+                    { id: 1, senderId: "u2", text: "Купил новый токен сегодня 🚀", timestamp: "09:15" }
+                ],
+                lastMessage: "Купил новый токен сегодня 🚀"
+            },
+            // group
+            "group_tech": {
+                id: "group_tech",
+                type: "group",
+                name: "Tech Team",
+                avatar: "👾",
+                participants: ["me", "u1", "u3", "u4"],
+                admin: "me",
+                messages: [
+                    { id: 1, senderId: "u3", text: "Ребят, кто уже сделал дизайн для нового фича?", timestamp: "10:30" },
+                    { id: 2, senderId: "u4", text: "Я почти закончил", timestamp: "10:32" }
+                ],
+                lastMessage: "Я почти закончил"
+            }
+        }
+
+        let currentChatId = null
+        let activeTab = 0 // 0 = все, 1 = личные, 2 = группы
+
+        // ================================================
+        // ИНИЦИАЛИЗАЦИЯ
+        // ================================================
+        function init() {
+            // Загружаем сохранённые данные
+            const savedUser = localStorage.getItem('currentUser')
+            if (savedUser) CURRENT_USER = JSON.parse(savedUser)
+
+            const savedChats = localStorage.getItem('chats')
+            if (savedChats) CHATS = JSON.parse(savedChats)
+
+            // Применяем тему
+            if (localStorage.getItem('theme') === 'light') {
+                document.documentElement.classList.remove('dark')
+                document.getElementById('theme-icon').innerHTML = '☀️'
+            }
+
+            renderMyProfile()
+            renderChatsList()
+
+            console.log('%c🚀 Мини-мессенджер запущен в одном HTML-файле', 'color:#00ff00; font-size:13px')
+            console.log('Реальное время — симулировано через setTimeout')
+            console.log('Бэкенд — localStorage + JS')
+        }
+
+        // ================================================
+        // РЕНДЕРИНГ ЧАТОВ
+        // ================================================
+        function renderChatsList(filtered = null) {
+            const container = document.getElementById('chats-list')
+            container.innerHTML = ''
+
+            const chatsArray = Object.values(CHATS)
+
+            let filteredChats = chatsArray
+
+            if (activeTab === 1) filteredChats = chatsArray.filter(c => c.type === 'private')
+            if (activeTab === 2) filteredChats = chatsArray.filter(c => c.type === 'group')
+
+            if (filtered) {
+                filteredChats = filteredChats.filter(c =>
+                    c.name.toLowerCase().includes(filtered.toLowerCase())
+                )
+            }
+
+            if (filteredChats.length === 0) {
+                container.innerHTML = `<div class="p-8 text-center text-gray-400 text-sm">Ничего не найдено</div>`
+                return
+            }
+
+            filteredChats.forEach(chat => {
+                const lastMsg = chat.messages[chat.messages.length - 1]
+                const isActive = chat.id === currentChatId
+
+                const div = document.createElement('div')
+                div.className = `flex gap-3 px-4 py-3 rounded-3xl cursor-pointer transition-all ${isActive ? 'bg-[#333]' : 'hover:bg-[#252525]'}`
+                div.innerHTML = `
+                    <div class="w-10 h-10 flex-shrink-0 rounded-2xl flex items-center justify-center text-3xl bg-gradient-to-br from-zinc-700 to-zinc-800">${chat.avatar}</div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex justify-between">
+                            <div class="font-medium truncate">${chat.name}</div>
+                            <div class="text-xs text-gray-400">${lastMsg ? lastMsg.timestamp : ''}</div>
+                        </div>
+                        <div class="text-sm text-gray-400 truncate">${chat.lastMessage || '—'}</div>
+                        ${chat.type === 'group' ? `<div class="text-[10px] text-blue-400">👥 ${chat.participants.length} участников</div>` : ''}
+                    </div>
+                `
+                div.onclick = () => openChat(chat.id)
+                container.appendChild(div)
+            })
+        }
+
+        function filterChats() {
+            const query = document.getElementById('chat-search-input').value
+            renderChatsList(query)
+        }
+
+        function setTab(tab) {
+            activeTab = tab
+            // Убираем активный класс у всех табов
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('border-b-2', 'border-blue-500', 'text-blue-400'))
+            document.getElementById('tab-' + tab).classList.add('border-b-2', 'border-blue-500', 'text-blue-400')
+            renderChatsList()
+        }
+
+        // ================================================
+        // ОТКРЫТИЕ ЧАТА
+        // ================================================
+        function openChat(chatId) {
+            currentChatId = chatId
+            const chat = CHATS[chatId]
+            if (!chat) return
+
+            // Прячем welcome
+            document.getElementById('welcome-screen').classList.add('hidden')
+            document.getElementById('input-area').classList.remove('hidden')
+
+            // Заголовок
+            document.getElementById('chat-avatar').innerHTML = chat.avatar
+            document.getElementById('chat-name').innerHTML = chat.name
+            document.getElementById('chat-subtitle').innerHTML =
+                chat.type === 'group'
+                    ? `${chat.participants.length} участников • онлайн`
+                    : 'онлайн'
+
+            // Правая панель только для групп
+            if (chat.type === 'group') {
+                document.getElementById('right-panel').classList.remove('hidden')
+                renderMembers(chat)
+            } else {
+                document.getElementById('right-panel').classList.add('hidden')
+            }
+
+            renderMessages(chat)
+            renderChatsList() // обновить список чтобы подсветить активный
+        }
+
+        function renderMessages(chat) {
+            const container = document.getElementById('messages-container')
+            container.innerHTML = ''
+
+            chat.messages.forEach(msg => {
+                const isMine = msg.senderId === 'me'
+
+                const bubble = document.createElement('div')
+                bubble.className = `flex ${isMine ? 'justify-end' : 'justify-start'}`
+                bubble.innerHTML = `
+                    <div class="${isMine ? 'message-bubble message-mine' : 'message-bubble message-other'}">
+                        <div class="text-sm">${msg.text}</div>
+                        <div class="text-[10px] mt-1 opacity-70 text-right">${msg.timestamp}</div>
+                    </div>
+                `
+                container.appendChild(bubble)
+            })
+
+            // Скролл вниз
+            container.scrollTop = container.scrollHeight
+        }
+
+        // ================================================
+        // ОТПРАВКА СООБЩЕНИЯ + СИМУЛЯЦИЯ РЕАЛЬНОГО ВРЕМЕНИ (WebSocket)
+        // ================================================
+        function sendMessage(e) {
+            e.preventDefault()
+            const input = document.getElementById('message-input')
+            const text = input.value.trim()
+            if (!text || !currentChatId) return
+
+            const chat = CHATS[currentChatId]
+            const timestamp = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+
+            const newMsg = {
+                id: Date.now(),
+                senderId: 'me',
+                text: text,
+                timestamp: timestamp
+            }
+
+            chat.messages.push(newMsg)
+            chat.lastMessage = text
+
+            input.value = ''
+            renderMessages(chat)
+            renderChatsList()
+
+            // Сохранение в localStorage
+            localStorage.setItem('chats', JSON.stringify(CHATS))
+
+            // СИМУЛЯЦИЯ ВХОДЯЩЕГО СООБЩЕНИЯ (как WebSocket)
+            setTimeout(() => {
+                if (!currentChatId || currentChatId !== chat.id) return
+
+                const otherUsers = chat.participants.filter(id => id !== 'me')
+                if (otherUsers.length === 0) return
+
+                const randomSender = otherUsers[Math.floor(Math.random() * otherUsers.length)]
+                const fakeReplies = [
+                    "Понял 👍",
+                    "Круто!",
+                    "Согласен",
+                    "Когда встречаемся?",
+                    "😂😂😂",
+                    "Скинь ссылку"
+                ]
+
+                const replyMsg = {
+                    id: Date.now(),
+                    senderId: randomSender,
+                    text: fakeReplies[Math.floor(Math.random() * fakeReplies.length)],
+                    timestamp: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+                }
+
+                chat.messages.push(replyMsg)
+                chat.lastMessage = replyMsg.text
+
+                renderMessages(chat)
+                renderChatsList()
+                localStorage.setItem('chats', JSON.stringify(CHATS))
+            }, 1800 + Math.random() * 1500)
+        }
+
+        // Кнопка для ручной симуляции (как будто пришёл WebSocket)
+        function simulateIncomingMessage() {
+            if (!currentChatId) {
+                alert('Сначала открой чат!')
+                return
+            }
+            const chat = CHATS[currentChatId]
+            const timestamp = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+
+            const fakeMsg = {
+                id: Date.now(),
+                senderId: chat.participants[1] || 'u1',
+                text: "🔥 Сообщение пришло по WebSocket в реальном времени!",
+                timestamp: timestamp
+            }
+
+            chat.messages.push(fakeMsg)
+            chat.lastMessage = fakeMsg.text
+            renderMessages(chat)
+            renderChatsList()
+            localStorage.setItem('chats', JSON.stringify(CHATS))
+        }
+
+        // ================================================
+        // ПОИСК ПОЛЬЗОВАТЕЛЕЙ
+        // ================================================
+        function showSearchModal() {
+            document.getElementById('search-modal').classList.remove('hidden')
+            document.getElementById('search-input').focus()
+            document.getElementById('search-results').innerHTML = ''
+        }
+
+        function hideSearchModal() {
+            document.getElementById('search-modal').classList.add('hidden')
+        }
+
+        function performSearch() {
+            const query = document.getElementById('search-input').value.trim().toLowerCase()
+            const resultsContainer = document.getElementById('search-results')
+            resultsContainer.innerHTML = ''
+
+            const found = USERS_DB.filter(u =>
+                u.phone.includes(query) ||
+                u.username.toLowerCase().includes(query) ||
+                u.profileLink.toLowerCase().includes(query)
+            )
+
+            if (found.length === 0) {
+                resultsContainer.innerHTML = `<div class="px-6 py-8 text-center text-gray-400">Никого не найдено по запросу «${query}»</div>`
+                return
+            }
+
+            found.forEach(user => {
+                const div = document.createElement('div')
+                div.className = 'flex items-center gap-4 px-6 py-4 hover:bg-[#252525] rounded-3xl mx-2 cursor-pointer'
+                div.innerHTML = `
+                    <div class="w-10 h-10 flex items-center justify-center text-3xl">${user.avatar}</div>
+                    <div class="flex-1">
+                        <div class="font-medium">${user.username}</div>
+                        <div class="text-xs text-gray-400">${user.phone} • ${user.profileLink}</div>
+                    </div>
+                    <button onclick="startChatWithUser('${user.id}'); event.stopImmediatePropagation()" 
+                            class="px-6 py-2 bg-blue-600 rounded-3xl text-sm">Начать чат</button>
+                `
+                resultsContainer.appendChild(div)
+            })
+        }
+
+        function startChatWithUser(userId) {
+            hideSearchModal()
+
+            // Ищем или создаём чат
+            let chatId = Object.keys(CHATS).find(key => {
+                const c = CHATS[key]
+                return c.type === 'private' && c.participants.includes(userId)
+            })
+
+            if (!chatId) {
+                // Создаём новый
+                const user = USERS_DB.find(u => u.id === userId)
+                chatId = 'chat_' + userId
+                CHATS[chatId] = {
+                    id: chatId,
+                    type: 'private',
+                    name: user.username,
+                    avatar: user.avatar,
+                    participants: ['me', userId],
+                    messages: [],
+                    lastMessage: ''
+                }
+            }
+
+            openChat(chatId)
+            localStorage.setItem('chats', JSON.stringify(CHATS))
+        }
+
+        // ================================================
+        // ПРОФИЛЬ + ЛИНКИ
+        // ================================================
+        function renderMyProfile() {
+            document.getElementById('my-username').textContent = CURRENT_USER.username
+            document.getElementById('my-avatar').innerHTML = CURRENT_USER.avatar
+        }
+
+        function showProfileModal() {
+            const modal = document.getElementById('profile-modal')
+            modal.classList.remove('hidden')
+
+            document.getElementById('profile-avatar-big').innerHTML = CURRENT_USER.avatar
+            document.getElementById('profile-username').textContent = CURRENT_USER.username
+            document.getElementById('profile-id').textContent = '@' + CURRENT_USER.profileLink
+            document.getElementById('profile-created').textContent = CURRENT_USER.createdAt
+            document.getElementById('profile-phone').textContent = CURRENT_USER.phone
+
+            const linkEl = document.getElementById('current-profile-link')
+            linkEl.innerHTML = `Текущая ссылка: <span class="font-mono text-blue-400">chat.app/user/${CURRENT_USER.profileLink}</span>`
+        }
+
+        function hideProfileModal() {
+            document.getElementById('profile-modal').classList.add('hidden')
+        }
+
+        function generateProfileLink() {
+            // Генерируем уникальный ID
+            const randomId = Math.random().toString(36).substring(2, 8).toUpperCase()
+            CURRENT_USER.profileLink = randomId
+            localStorage.setItem('currentUser', JSON.stringify(CURRENT_USER))
+
+            const display = document.getElementById('profile-link-display')
+            display.classList.remove('hidden')
+            document.getElementById('link-text').textContent = `chat.app/user/${randomId}`
+
+            // Уведомление
+            const notif = document.createElement('div')
+            notif.style.cssText = 'position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#10b981; color:white; padding:12px 24px; border-radius:9999px; box-shadow:0 10px 15px -3px rgb(16 185 129);'
+            notif.textContent = '✅ Ссылка сгенерирована и скопирована!'
+            document.body.appendChild(notif)
+            setTimeout(() => notif.remove(), 2500)
+
+            copyLink()
+        }
+
+        function generateProfileLinkFromProfile() {
+            hideProfileModal()
+            generateProfileLink()
+        }
+
+        function copyLink() {
+            const link = document.getElementById('link-text').textContent
+            navigator.clipboard.writeText(link).then(() => {
+                // ничего не делаем — уже есть уведомление выше
+            })
+        }
+
+        // ================================================
+        // ГРУППЫ
+        // ================================================
+        function createNewGroup() {
+            const name = prompt('Название группы:', 'Новая команда #' + Math.floor(Math.random() * 100))
+            if (!name) return
+
+            const groupId = 'group_' + Date.now()
+            CHATS[groupId] = {
+                id: groupId,
+                type: 'group',
+                name: name,
+                avatar: '👥',
+                participants: ['me', 'u1', 'u3'],
+                admin: 'me',
+                messages: [{ id: 1, senderId: 'me', text: 'Привет всем в группе!', timestamp: 'сейчас' }],
+                lastMessage: 'Привет всем в группе!'
+            }
+
+            localStorage.setItem('chats', JSON.stringify(CHATS))
+            renderChatsList()
+            openChat(groupId)
+        }
+
+        function renderMembers(chat) {
+            const container = document.getElementById('members-list')
+            container.innerHTML = ''
+
+            chat.participants.forEach(id => {
+                let user = id === 'me' ? CURRENT_USER : USERS_DB.find(u => u.id === id)
+                if (!user) return
+
+                const div = document.createElement('div')
+                div.className = 'flex items-center gap-3 px-4 py-3 hover:bg-[#252525] rounded-3xl mx-2'
+                div.innerHTML = `
+                    <div class="text-3xl">${user.avatar}</div>
+                    <div class="flex-1">
+                        <div>${user.username}</div>
+                        ${chat.admin === id ? `<span class="text-xs bg-yellow-500 text-black px-2 rounded-full">админ</span>` : ''}
+                    </div>
+                `
+                container.appendChild(div)
+            })
+
+            // Показываем предупреждение про 20к
+            const note = document.createElement('div')
+            note.className = 'mx-4 mt-6 text-[10px] text-amber-400 bg-[#252525] rounded-3xl p-3 text-center'
+            note.innerHTML = '⚠️ Группа может содержать до <strong>20 000 участников</strong><br>Пагинация и lazy-loading включены в реальной версии'
+            container.appendChild(note)
+        }
+
+        function showChatInfo() {
+            if (!currentChatId) return
+            const chat = CHATS[currentChatId]
+
+            const modal = document.getElementById('info-modal')
+            document.getElementById('info-title').textContent = chat.name
+            document.getElementById('info-content').innerHTML = `
+                <p class="mb-4">Тип: ${chat.type === 'private' ? 'Личный чат' : 'Группа'}</p>
+                <p class="mb-4">Участников: ${chat.participants.length}</p>
+                ${chat.type === 'group' ? `<p class="mb-6">Администратор: ${chat.admin === 'me' ? 'Ты' : 'другой пользователь'}</p>` : ''}
+                <p class="text-xs text-gray-400">В реальной архитектуре здесь были бы настройки уведомлений, выход из группы, поиск по сообщениям и т.д.</p>
+            `
+            modal.classList.remove('hidden')
+        }
+
+        function hideInfoModal() {
+            document.getElementById('info-modal').classList.add('hidden')
+        }
+
+        // ================================================
+        // ТЕМА
+        // ================================================
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.contains('dark')
+            if (isDark) {
+                document.documentElement.classList.remove('dark')
+                document.getElementById('theme-icon').innerHTML = '☀️'
+                localStorage.setItem('theme', 'light')
+            } else {
+                document.documentElement.classList.add('dark')
+                document.getElementById('theme-icon').innerHTML = '🌙'
+                localStorage.setItem('theme', 'dark')
+            }
+        }
+
+        // ================================================
+        // ЗАПУСК
+        // ================================================
+        window.onload = init
+    </script>
+</body>
+
+</html>
